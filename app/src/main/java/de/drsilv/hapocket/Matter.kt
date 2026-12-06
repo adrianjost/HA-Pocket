@@ -48,6 +48,9 @@ class Matter(private val paths: Paths) {
     private val proot = Proot(paths)
     private val procs = CopyOnWriteArrayList<Process>()
     @Volatile private var stopping = false
+    /** Aus, sobald Node die Schnittstelle nicht kennt („Unknown interface“ → Server bricht ab). */
+    @Volatile private var useInterface = true
+    @Volatile private var unknownInterface = false
     @Volatile var running = false
         private set
 
@@ -114,7 +117,7 @@ class Matter(private val paths: Paths) {
             "--listen-address", "127.0.0.1",
             "--log-level", "info",
         )
-        primaryInterface()?.let { args += listOf("--primary-interface", it) }
+        if (useInterface) primaryInterface()?.let { args += listOf("--primary-interface", it) }
         return args
     }
 
@@ -124,8 +127,16 @@ class Matter(private val paths: Paths) {
             val cmd = command()
             AppLog.i("Matter: starte Matter-Server (${cmd.drop(2).joinToString(" ")})")
             val started = System.currentTimeMillis()
-            val code = run("Matter", cmd)
+            unknownInterface = false
+            val code = run("Matter", cmd) { line -> if ("Unknown interface" in line) unknownInterface = true }
             if (stopping) break
+            if (unknownInterface && useInterface) {
+                // Am x86-Test (06.12.) gesehen: Name, den Node nicht sieht → FATAL beim Start.
+                // Dann ohne Angabe; matter.js nimmt selbst alle Schnittstellen.
+                AppLog.i("Matter: Node kennt die WLAN-Schnittstelle nicht – nächster Start ohne --primary-interface")
+                useInterface = false
+                continue
+            }
             failsInRow = if (code == 0 || System.currentTimeMillis() - started > 120_000) 0 else failsInRow + 1
             val pause = (10L shl minOf(failsInRow, 5)).coerceAtMost(300)
             AppLog.i("Matter: Matter-Server beendet (Code $code), Neustart in ${pause}s")
@@ -134,13 +145,13 @@ class Matter(private val paths: Paths) {
         }
     }
 
-    private fun run(name: String, inner: List<String>): Int {
+    private fun run(name: String, inner: List<String>, onLine: (String) -> Unit = {}): Int {
         val pb = ProcessBuilder(proot.command(inner)).redirectErrorStream(true).directory(paths.files)
         pb.environment().putAll(proot.hostEnv())
         val p = pb.start()
         procs.add(p)
         try {
-            p.inputStream.bufferedReader().useLines { lines -> for (l in lines) AppLog.raw("[$name] $l") }
+            p.inputStream.bufferedReader().useLines { lines -> for (l in lines) { AppLog.raw("[$name] $l"); onLine(l) } }
             return p.waitFor()
         } finally { procs.remove(p) }
     }
