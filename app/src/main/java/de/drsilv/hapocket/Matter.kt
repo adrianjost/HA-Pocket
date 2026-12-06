@@ -108,9 +108,11 @@ class Matter(private val paths: Paths) {
         if (code != 0) { AppLog.e("Matter: Installation von Node.js fehlgeschlagen (Code $code)"); return false }
         // --ignore-scripts: keine nativen Bausteine bauen (Bluetooth/USB/Seriell braucht es hier nicht,
         // und es gibt im Image keinen Compiler). Optionale Pakete (@matter/nodejs!) müssen mit.
+        AppLog.i("Matter: lade matter-server per npm (180 Pakete, auf dem Handy einige Minuten) …")
+        // --loglevel=http: jede geladene Datei steht im Protokoll, sonst sieht es minutenlang wie hängend aus
         code = run("npm", listOf("sh", "-c",
             "mkdir -p $PREFIX && cd $PREFIX && " +
-                "npm install --no-audit --no-fund --ignore-scripts --omit=dev matter-server@$VERSION && " +
+                "npm install --no-audit --no-fund --ignore-scripts --omit=dev --loglevel=http --progress=false --fetch-timeout=60000 matter-server@$VERSION && " +
                 "echo $VERSION > $PREFIX/.version"))
         if (code != 0) { AppLog.e("Matter: Installation von matter-server fehlgeschlagen (Code $code)"); return false }
         AppLog.i("Matter: Installation fertig")
