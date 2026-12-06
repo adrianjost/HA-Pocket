@@ -61,7 +61,16 @@ class Matter(private val paths: Paths) {
         Thread({
             try {
                 Procs.stop(isServer) // Rest eines früheren Laufs
-                if (!ensureInstalled()) return@Thread
+                // Download bricht im WLAN gern mal ab (06.12. am Gerät: „I/O error“ beim Entpacken von
+                // node + „DNS: transient error“ gleichzeitig) → nicht aufgeben, sondern später nochmal
+                var attempt = 0
+                while (!stopping && !ensureInstalled()) {
+                    val pause = (30L shl minOf(attempt++, 4)).coerceAtMost(600)
+                    AppLog.i("Matter: neuer Installationsversuch in ${pause}s (Netzwerk? Speicherplatz?)")
+                    var waited = 0L
+                    while (waited < pause && !stopping) { Thread.sleep(1000); waited++ }
+                }
+                if (stopping) return@Thread
                 File(paths.config, "matter-server").mkdirs()
                 loop()
             } catch (_: InterruptedException) {
