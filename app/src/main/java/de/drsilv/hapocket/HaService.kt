@@ -47,6 +47,21 @@ class HaService : Service() {
     private var process: Process? = null
     private var installer: ImageInstaller? = null
     private var zigbee: Zigbee? = null
+    private var matter: Matter? = null
+
+    /** Matter-Server (nur WLAN-Geräte) dazuschalten, falls eingeschaltet. */
+    @Synchronized private fun startMatterIfEnabled() {
+        if (stopping || !Matter.enabled(paths) || !paths.installedMarker.exists()) return
+        val m = matter ?: Matter(paths).also { matter = it }
+        if (!m.running) m.start()
+    }
+
+    /** Vom Schalter in Home Assistant (LocalApi POST /matter?on=). */
+    private fun setMatter(on: Boolean) {
+        Matter.setEnabled(paths, on)
+        AppLog.i("Matter: ${if (on) "eingeschaltet" else "ausgeschaltet"}")
+        if (on) startMatterIfEnabled() else matter?.stop()
+    }
 
     @Synchronized private fun startZigbeeIfEnabled() {
         if (stopping || !Zigbee.enabled(paths) || !paths.installedMarker.exists()) return
@@ -72,6 +87,8 @@ class HaService : Service() {
             applicationContext, paths,
             onUpdate = { requestUpdate() },
             onRestartZigbee = { zigbee?.restartZ2m() },
+            onMatter = { on -> setMatter(on) },
+            onRestartMatter = { matter?.restart() },
             updateRunning = { updating },
         ).also { it.start() }
         // Weckwort (standardmäßig aus): Bildschirm wecken, kurz piepen und – wenn Home Assistant mithört –
@@ -113,6 +130,11 @@ class HaService : Service() {
                 var i = 0
                 while (z.running && i++ < 60) Thread.sleep(500)
             }
+            matter?.let { m ->
+                m.stop()
+                var i = 0
+                while (m.running && i++ < 60) Thread.sleep(500)
+            }
             paths.installedMarker.delete()
             inst.install()
             proot.writeHelperScripts()
@@ -128,6 +150,7 @@ class HaService : Service() {
             api?.checkNow()
         }
         startZigbeeIfEnabled()
+        startMatterIfEnabled()
     }
 
     private val statusListener: (String) -> Unit = { s ->
@@ -163,6 +186,7 @@ class HaService : Service() {
             killLeftovers()
             IntegrationInstaller.install(applicationContext, paths)
             startZigbeeIfEnabled()
+            startMatterIfEnabled()
 
             var crashes = 0
             while (!stopping) {
@@ -186,6 +210,7 @@ class HaService : Service() {
                     AppLog.i("Home Assistant wurde heruntergefahren")
                     stopping = true
                     zigbee?.stop()
+                    matter?.stop()
                     main.post { releaseLocks(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
                     break
                 }
@@ -271,6 +296,7 @@ class HaService : Service() {
                 haPids().forEach { android.os.Process.sendSignal(it, 9) } // nichts darf übrig bleiben
             }
             try { zigbee?.stop() } catch (_: Exception) {}
+            try { matter?.stop() } catch (_: Exception) {}
             worker?.interrupt()
             releaseLocks()
             running = false

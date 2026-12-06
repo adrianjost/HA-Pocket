@@ -23,12 +23,15 @@ import java.security.SecureRandom
  *   GET  /status        Zustand als JSON
  *   POST /update        Home Assistant auf die neueste Version bringen
  *   POST /zigbee/restart
+ *   POST /matter?on=1|0   Matter-Server ein/aus;  POST /matter/restart
  */
 class LocalApi(
     private val ctx: Context,
     private val paths: Paths,
     private val onUpdate: () -> Unit,
     private val onRestartZigbee: () -> Unit,
+    private val onMatter: (Boolean) -> Unit,
+    private val onRestartMatter: () -> Unit,
     private val updateRunning: () -> Boolean,
 ) {
     companion object {
@@ -167,6 +170,9 @@ class LocalApi(
             .put("standby_after", Screen.standbyAfterMin(ctx))
             .put("standby_style", Screen.standbyStyle(ctx))
             .put("standby_date", Screen.standbyDate(ctx))
+            .put("matter_enabled", Matter.enabled(paths))
+            .put("matter_installed", Matter.installed(paths))
+            .put("matter_url", "ws://127.0.0.1:${Matter.PORT}/ws")
             .put("mqtt_available", Zigbee.enabled(paths))
             .put("mqtt_lan", Zigbee.mqttLan(paths))
             .put("mqtt_users", org.json.JSONArray(Zigbee.mqttUsers(paths)))
@@ -293,6 +299,15 @@ class LocalApi(
             }
             method == "POST" && path == "/timer/cancel" -> {
                 Clock.cancelTimer(java.net.URLDecoder.decode(query["id"] ?: "", "UTF-8")); reply(200, JSONObject().put("ok", true))
+            }
+            method == "POST" && path == "/matter" -> {
+                val on = query["on"] == "1"
+                reply(200, JSONObject().put("ok", true).put("matter_enabled", on))
+                Thread({ onMatter(on) }, "matter-toggle").start()
+            }
+            method == "POST" && path == "/matter/restart" -> {
+                reply(200, JSONObject().put("ok", true))
+                onRestartMatter()
             }
             method == "POST" && path == "/zigbee/restart" -> {
                 AppLog.i("Erweiterung: Neustart von Zigbee2MQTT angefordert")

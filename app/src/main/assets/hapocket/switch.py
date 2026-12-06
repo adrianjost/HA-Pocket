@@ -20,6 +20,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         # Standby = schwarzes Bild (oder gedimmte Uhr) bei kleinster Helligkeit; Antippen weckt
         PocketSwitch(c, "standby", "mdi:sleep", "/standby?on={v}", None),
         PocketSwitch(c, "standby_auto", "mdi:timer-sand", "/standby/config?auto={v}", EntityCategory.CONFIG),
+        # Matter-Server (matter.js) neben HA; HA-Integration "Matter" danach mit ws://127.0.0.1:5580/ws
+        PocketSwitch(c, "matter_enabled", "mdi:home-automation", "/matter?on={v}", EntityCategory.CONFIG),
     ])
 
 
