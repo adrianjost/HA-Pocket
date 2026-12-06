@@ -111,8 +111,11 @@ class Matter(private val paths: Paths) {
         AppLog.i("Matter: lade matter-server per npm (180 Pakete, auf dem Handy einige Minuten) …")
         // --loglevel=http: jede geladene Datei steht im Protokoll, sonst sieht es minutenlang wie hängend aus
         code = run("npm", listOf("sh", "-c",
-            "mkdir -p $PREFIX && cd $PREFIX && " +
-                "npm install --no-audit --no-fund --ignore-scripts --omit=dev --loglevel=http --progress=false --fetch-timeout=60000 matter-server@$VERSION && " +
+            // IPv4 zuerst: hängt das Handy im WLAN mit halbem IPv6 (DNS liefert AAAA, Weg fehlt), wartet npm
+            // sonst ewig (06.12. am Gerät: > 30 min ohne Ausgabe nach „apk OK“). maxsockets klein fürs Handy.
+            "export NODE_OPTIONS=--dns-result-order=ipv4first && " +
+                "mkdir -p $PREFIX && cd $PREFIX && " +
+                "npm install --no-audit --no-fund --ignore-scripts --omit=dev --loglevel=http --progress=false --fetch-timeout=60000 --maxsockets=4 matter-server@$VERSION && " +
                 "echo $VERSION > $PREFIX/.version"))
         if (code != 0) { AppLog.e("Matter: Installation von matter-server fehlgeschlagen (Code $code)"); return false }
         AppLog.i("Matter: Installation fertig")
